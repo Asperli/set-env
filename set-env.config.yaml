@@ -3,11 +3,11 @@
 # spalten: Buttons nebeneinander, danach beginnt eine neue Zeile
 # darkmode: true für dunkle Farben, false oder weglassen für hell
 # applikation.aktion: none, kill oder restart
-# applikation.name: eine Exe oder eine Liste von Exe-Dateien, die beendet werden
+# applikation.name: eine Exe oder eine Liste von Exe-Dateien, die beendet werden. Nur Prozesse des angemeldeten Benutzers
 # applikation.startbefehl: Kommandozeile für den Neustart
 # applikation.arbeitsverzeichnis: Ordner für den Neustart, vollständiger Pfad
 # applikation.starten: true startet nur, wenn inhibit nicht läuft. Das gilt auch bei restart
-# applikation.inhibit: läuft diese Exe und starten ist true, wird nicht gestartet
+# applikation.inhibit: läuft diese Exe unter dem angemeldeten Benutzer und starten ist true, wird nicht gestartet
 # fatclient: Text des Buttons, der die Variable entfernt
 titel: Arbeitsplatz festlegen
 darkmode: false

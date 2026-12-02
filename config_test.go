@@ -30,7 +30,7 @@ func TestLoadConfigFromProjectFile(t *testing.T) {
 	if cfg.Groups[1].Name != "Büro" || len(cfg.Groups[1].Buttons) == 0 {
 		t.Fatalf("buero = %+v", cfg.Groups[1])
 	}
-	if cfg.Process.Kind != processRestart || len(cfg.Process.Executables) != 2 || cfg.Process.Executables[0] != "cts32.exe" || cfg.Process.Executables[1] != "labor32.exe" || !cfg.Process.StartIfMissing {
+	if cfg.Process.Kind != processKill || len(cfg.Process.Executables) != 2 || cfg.Process.Executables[0] != "cts32.exe" || cfg.Process.Executables[1] != "labor32.exe" || !cfg.Process.StartIfMissing {
 		t.Fatalf("process = %+v", cfg.Process)
 	}
 	if cfg.Process.CommandLine != `C:\Program Files (x86)\Inlog\Synchro\Lance32.exe` {

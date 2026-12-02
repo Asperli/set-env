@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestProcessActionNoneAndMissingProcess(t *testing.T) {
@@ -209,6 +213,60 @@ func envBlockText(block []uint16) string {
 		b.WriteRune(rune(value))
 	}
 	return b.String()
+}
+
+func TestForeignProcessIsNotKilled(t *testing.T) {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(snapshot)
+
+	var entry windows.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	if err := windows.Process32First(snapshot, &entry); err != nil {
+		t.Fatal(err)
+	}
+	sid, err := currentUserSID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	self := uint32(os.Getpid())
+	var foreignName string
+	var foreignPID uint32
+	for {
+		exe := windows.UTF16ToString(entry.ExeFile[:])
+		if entry.ProcessID != 0 && entry.ProcessID != self && exe != "" {
+			owned, err := ownedByUser(entry.ProcessID, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !owned {
+				foreignName = exe
+				foreignPID = entry.ProcessID
+				break
+			}
+		}
+		err = windows.Process32Next(snapshot, &entry)
+		if err != nil {
+			if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+				break
+			}
+			t.Fatal(err)
+		}
+	}
+	if foreignPID == 0 {
+		t.Fatal("no process of another account was visible")
+	}
+	ids, err := processIDsByName(foreignName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if id == foreignPID {
+			t.Fatalf("process %s pid %d belongs to another account", foreignName, foreignPID)
+		}
+	}
 }
 
 func TestFirstCommandToken(t *testing.T) {

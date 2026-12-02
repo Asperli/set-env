@@ -76,11 +76,21 @@ func processIDsByName(name string) ([]uint32, error) {
 	}
 
 	self := uint32(os.Getpid())
+	currentSID, err := currentUserSID()
+	if err != nil {
+		return nil, err
+	}
 	var ids []uint32
 	for {
 		exe := windows.UTF16ToString(entry.ExeFile[:])
 		if entry.ProcessID != 0 && entry.ProcessID != self && strings.EqualFold(exe, name) {
-			ids = append(ids, entry.ProcessID)
+			owned, err := ownedByUser(entry.ProcessID, currentSID)
+			if err != nil {
+				return nil, err
+			}
+			if owned {
+				ids = append(ids, entry.ProcessID)
+			}
 		}
 		err = windows.Process32Next(snapshot, &entry)
 		if err != nil {
@@ -124,6 +134,51 @@ func terminateProcess(pid uint32) error {
 
 func isProcessGone(err error) bool {
 	return errors.Is(err, windows.ERROR_INVALID_PARAMETER) || errors.Is(err, windows.ERROR_INVALID_HANDLE)
+}
+
+func currentUserSID() (string, error) {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return "", fmt.Errorf("das Benutzerkonto konnte nicht gelesen werden:\n%s", err)
+	}
+	sid := user.User.Sid.String()
+	if sid == "" {
+		return "", fmt.Errorf("das Benutzerkonto konnte nicht gelesen werden")
+	}
+	return sid, nil
+}
+
+func ownedByUser(pid uint32, sid string) (bool, error) {
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		if isProcessGone(err) || errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			return false, nil
+		}
+		return false, err
+	}
+	defer windows.CloseHandle(handle)
+
+	var token windows.Token
+	if err := windows.OpenProcessToken(handle, windows.TOKEN_QUERY, &token); err != nil {
+		if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			return false, nil
+		}
+		return false, err
+	}
+	defer token.Close()
+
+	user, err := token.GetTokenUser()
+	if err != nil {
+		if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			return false, nil
+		}
+		return false, err
+	}
+	owner := user.User.Sid.String()
+	if owner == "" {
+		return false, nil
+	}
+	return strings.EqualFold(owner, sid), nil
 }
 
 func startCommand(commandLine, workDir, variable, value string) error {
